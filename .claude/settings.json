@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m venv .venv)",
+      "Bash(.venv/bin/pip install *)",
+      "Read(//tmp/**)",
+      "Bash(cd /Users/shyam/Documents/truboard/projects/trugreen-approvals/src/trugreen_approvals; echo \"===== settings.py =====\"; cat settings.py; echo \"===== services.py =====\"; cat services.py)",
+      "Read(//Users/shyam/Documents/truboard/projects/trugreen-approvals/src/trugreen_approvals/**)",
+      "Bash(.venv/bin/python -c \"import trugreen_approvals; print\\('trugreen_approvals', trugreen_approvals.__version__\\)\")",
+      "Bash(.venv/bin/python manage.py check)",
+      "Bash(.venv/bin/python manage.py makemigrations purchasing)"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+# Sample host project for trugreen-approvals.
+#
+# trugreen-approvals lives on the private Azure Artifacts feed `truboard-python`.
+# Install with the feed as the index (auth via artifacts-keyring):
+#
+#   pip install keyring artifacts-keyring
+#   pip install -r requirements.txt \
+#     --index-url https://pkgs.dev.azure.com/Truboard-Tech/_packaging/truboard-python/pypi/simple/
+#
+# (PyPI deps below are pulled from the same feed, which proxies public PyPI.)
+
+Django>=4.2,<5.2
+djangorestframework>=3.14
+psycopg[binary]>=3.1
+
+trugreen-approvals==0.1.0
