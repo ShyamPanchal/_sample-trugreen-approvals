@@ -13,4 +13,4 @@ Django>=4.2,<5.2
 djangorestframework>=3.14
 psycopg[binary]>=3.1
 
-trugreen-approvals==0.1.0
+trugreen-approvals==0.5.0

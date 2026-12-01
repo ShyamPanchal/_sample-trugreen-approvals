@@ -120,6 +120,16 @@ TRUGREEN_APPROVALS = {
     "MAX_LEVELS": 128,
     "API_PREFIX": "approvals",  # REST API mounts under /approvals/
     "AUTODISCOVER": True,  # auto-import purchasing/approvals.py on startup
+    # 0.5 features: every one is OPTIONAL and off by default. The sample turns them all on
+    # to showcase them; a host upgrading from 0.4.0 needs none of these lines.
+    "ENABLE_SEND_BACK_TARGET": True,  # send back to a chosen level (or the Maker)
+    "ENABLE_CONDITIONAL_LEVELS": True,  # level.min_amount skips small requests
+    "ENABLE_ACTION_METADATA": True,  # metadata= on approve/reject/send_back/resubmit
+    "ENABLE_LEVEL_TIMEOUTS": True,  # services.process_timeouts from a scheduler
+    "ENABLE_REJECT_ACK": True,  # terminal rejects need acknowledgement
+    "ENABLE_AMOUNT_UPDATE": True,  # amount= on resubmit/reset
+    "ENABLE_RESUBMIT_BY_PEER": True,  # any permitted peer may resubmit
+    "ENABLE_DISTINCT_APPROVERS": True,  # one user cannot approve two levels
 }
 
 # --------------------------------------------------------------------------- #
