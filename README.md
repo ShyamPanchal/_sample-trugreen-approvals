@@ -29,7 +29,7 @@ also demonstrates the swappable site target).
 | 0.5, optional: level timeouts, auto-approve with cap — `ENABLE_LEVEL_TIMEOUTS` | demo scenarios 12, 13 |
 | 0.5, optional: reject acknowledgements — `ENABLE_REJECT_ACK` | demo scenario 14 |
 | 0.5, optional: amount update on resubmit — `ENABLE_AMOUNT_UPDATE` | demo scenario 15 |
-| 0.5, optional: resubmit by peer, distinct approvers — `ENABLE_RESUBMIT_BY_PEER`, `ENABLE_DISTINCT_APPROVERS` | enabled in [config/settings.py](config/settings.py) |
+| 0.5, optional: resubmit by peer, distinct approvers — `ENABLE_RESUBMIT_BY_PEER`, `ENABLE_DISTINCT_APPROVERS` | flags enabled in [config/settings.py](config/settings.py); peer resubmit is not demonstrated (needs a host `RESUBMIT_PERMISSION`) |
 | DRF REST API | [config/urls.py](config/urls.py) → `/approvals/...` |
 | Django admin authoring | `/admin/` → "TRUGREEN APPROVALS" section |
 

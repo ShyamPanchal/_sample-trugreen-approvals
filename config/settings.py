@@ -128,7 +128,7 @@ TRUGREEN_APPROVALS = {
     "ENABLE_LEVEL_TIMEOUTS": True,  # services.process_timeouts from a scheduler
     "ENABLE_REJECT_ACK": True,  # terminal rejects need acknowledgement
     "ENABLE_AMOUNT_UPDATE": True,  # amount= on resubmit/reset
-    "ENABLE_RESUBMIT_BY_PEER": True,  # any permitted peer may resubmit
+    "ENABLE_RESUBMIT_BY_PEER": True,  # no RESUBMIT_PERMISSION set: no peer permitted, only the requestor resubmits
     "ENABLE_DISTINCT_APPROVERS": True,  # one user cannot approve two levels
 }
 
