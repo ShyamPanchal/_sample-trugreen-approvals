@@ -326,6 +326,10 @@ class Command(BaseCommand):
         req = services.reject(req, user=self.users["dave"], comment="No budget")
         self.show(req, "reject:")
         assert req.status == RequestStatus.REJECTED
+        for name in ("alice", "bob"):  # positive pre-check: both owe an acknowledgement
+            assert selectors.pending_acknowledgements_for(self.users[name]).filter(
+                pk=req.pk
+            ).exists()
         services.acknowledge(req, self.users["alice"])
         services.acknowledge(req, self.users["bob"])
         # Scoped to this request: alice may still owe acknowledgements on other rejects
