@@ -11,6 +11,8 @@ Scopes created (site-scoped mode → scope = (site, module_id)):
   SOUTH / module 42 (PurchaseOrder)  2 levels: Store→Finance            reject BOUNCE
   NORTH / module 7  (ExpenseClaim)   1 level:  Manager                  reject TERMINAL
   SOUTH / module 7  (ExpenseClaim)   0 levels → AUTO-APPROVE on submit
+  NORTH / module 43 (PO v0.5 demo)   Checker → Senior (>= 100,000) → DOA, with the
+                                     optional 0.5 level settings (see _publish_v05)
 
 Send-back policy is per-site in site-scoped mode:
   NORTH  send-back enabled, target PREVIOUS_STEP
@@ -18,6 +20,8 @@ Send-back policy is per-site in site-scoped mode:
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
@@ -27,6 +31,7 @@ from trugreen_approvals import selectors, services
 from trugreen_approvals.models import (
     ApprovalLevel,
     ApprovalLevelApprover,
+    ApprovalLevelGroup,
     ApprovalMatrix,
     ApprovalScopeConfig,
 )
@@ -37,6 +42,7 @@ User = get_user_model()
 
 PO_MODULE = 42
 EXPENSE_MODULE = 7
+V05_MODULE = 43
 
 
 class Command(BaseCommand):
@@ -87,6 +93,27 @@ class Command(BaseCommand):
             levels=[],
         )
 
+        # 0.5 demo matrix: per-level optional settings (all nullable in the package).
+        self._publish(
+            site=north,
+            module_id=V05_MODULE,
+            reject_behavior="TERMINAL",
+            levels=[
+                ("Checker", [users["bob"]], {"allowed_send_back_targets": [0]}),
+                ("Senior", [users["carol"]], {"min_amount": Decimal("100000.00")}),
+                (
+                    "DOA",
+                    [users["dave"]],
+                    {
+                        "allowed_send_back_targets": [1],
+                        "timeout_days": 2,
+                        "timeout_action": "AUTO_APPROVE",
+                        "auto_approve_cap": Decimal("500000.00"),
+                    },
+                ),
+            ],
+        )
+
         self.stdout.write(self.style.SUCCESS("Seed complete. Run: python manage.py demo_workflow"))
 
     # ------------------------------------------------------------------ #
@@ -97,6 +124,7 @@ class Command(BaseCommand):
             "carol": "Carol (regional approver)",
             "dave": "Dave (finance approver)",
             "erin": "Erin (expense manager)",
+            "system": "System (scheduler)",
         }
         users = {}
         for username, label in specs.items():
@@ -140,10 +168,14 @@ class Command(BaseCommand):
             version=next_version,
             reject_behavior=reject_behavior,
         )
-        for idx, (name, approvers) in enumerate(levels, start=1):
-            level = ApprovalLevel.objects.create(matrix=matrix, level_no=idx, name=name)
+        # A level is (name, approvers) or (name, approvers, optional 0.5 level fields).
+        for idx, (name, approvers, *extra) in enumerate(levels, start=1):
+            level = ApprovalLevel.objects.create(
+                matrix=matrix, level_no=idx, name=name, **(extra[0] if extra else {})
+            )
+            group = ApprovalLevelGroup.objects.create(level=level)  # unbounded group
             for user in approvers:
-                ApprovalLevelApprover.objects.create(level=level, user=user)
+                ApprovalLevelApprover.objects.create(group=group, user=user)
 
         services.publish_matrix(matrix)  # validates + activates
         shape = f"{len(levels)} level(s)" if levels else "0 levels (auto-approve)"

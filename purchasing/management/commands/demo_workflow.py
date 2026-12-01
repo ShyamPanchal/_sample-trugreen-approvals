@@ -15,14 +15,24 @@ Scenarios:
   7. Cancel             — submit then cancel
   8. Auto-approve       — SOUTH ExpenseClaim, 0-level matrix → APPROVED on submit
   9. Selectors          — pending_for_user / returned_to / history_for / requests_for_target
+ 10. Conditional skip   — NORTH/43 PO of 50,000: Senior level skipped
+ 11. DOA→Checker→Maker  — chained send-back targets, resubmit with metadata
+ 12. Timeout auto-approve — overdue DOA level approved by the system user
+ 13. Over-cap hold      — overdue DOA level above the cap is only flagged
+ 14. Reject acknowledgements — everyone who acted acknowledges a terminal reject
+ 15. Amount update      — resubmit with a higher amount reopens the Senior level
+
+Scenarios 10-15 use the optional 0.5 features (all enabled in config/settings.py).
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from trugreen_approvals import selectors, services
 from trugreen_approvals.enums import RequestStatus
@@ -33,6 +43,7 @@ User = get_user_model()
 
 PO_MODULE = 42
 EXPENSE_MODULE = 7
+V05_MODULE = 43
 
 
 class Command(BaseCommand):
@@ -60,6 +71,12 @@ class Command(BaseCommand):
         self.scenario_cancel()
         self.scenario_auto_approve()
         self.scenario_selectors()
+        self.scenario_conditional_skip()
+        self.scenario_doa_checker_maker()
+        self.scenario_timeout_auto_approve()
+        self.scenario_over_cap_hold()
+        self.scenario_reject_acknowledgements()
+        self.scenario_amount_update()
 
         self.stdout.write(self.style.SUCCESS("\nAll scenarios complete."))
 
@@ -223,3 +240,112 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"  history_for(po_returned):     {history.count()} action(s)")
         self.stdout.write(f"  requests_for_target(po):      {all_reqs.count()} request(s)")
+
+    # ------------------------------------------------------------------ #
+    # v0.5 scenarios (NORTH / module 43: Checker -> Senior (>=100k) -> DOA)
+    # ------------------------------------------------------------------ #
+    def mk_v05(self, amount):
+        po = self.mk_po(self.north)
+        req = services.submit(
+            target=po, requested_by=self.users["alice"], module_id=V05_MODULE, amount=amount
+        )
+        return req
+
+    def statuses(self, req):
+        return {lvl.level_no: lvl.status for lvl in req.levels.all()}
+
+    def age_level(self, req, level_no, days):
+        """Pretend the level was entered ``days`` ago, so the scheduler sees it overdue."""
+        req.levels.filter(level_no=level_no).update(entered_at=timezone.now() - timedelta(days=days))
+
+    def run_timeouts(self, req):
+        # Pick this request's outcome by request_id (the scheduler may report others too).
+        outcomes = services.process_timeouts(timezone.now(), self.users["system"])
+        mine = [o for o in outcomes if o.request_id == req.pk]
+        assert len(mine) == 1, mine
+        return mine[0]
+
+    def scenario_conditional_skip(self):
+        self.header("10. Conditional skip — 50,000 is below the Senior level's 100,000 minimum")
+        req = self.mk_v05(Decimal("50000.00"))
+        self.show(req, "submit:")
+        assert self.statuses(req)[2] == "SKIPPED"
+        req = services.approve(req, user=self.users["bob"])
+        self.show(req, "approve L1 (L2 skipped):")
+        assert req.current_level == 3
+
+    def scenario_doa_checker_maker(self):
+        self.header("11. DOA -> Checker -> Maker — chained send-back targets")
+        req = self.mk_v05(Decimal("200000.00"))
+        req = services.approve(req, user=self.users["bob"])
+        req = services.approve(req, user=self.users["carol"])
+        req = services.send_back(
+            req, user=self.users["dave"], target_level=1, metadata={"reason_code": "R01"}
+        )
+        self.show(req, "DOA sends back to Checker:")
+        assert req.current_level == 1
+        req = services.send_back(req, user=self.users["bob"], target_level=0)
+        self.show(req, "Checker sends back to Maker:")
+        assert req.status == RequestStatus.RETURNED
+        req = services.resubmit(
+            req,
+            user=self.users["alice"],
+            comment="Rate fixed",
+            metadata={"changed_fields": ["rate"]},
+        )
+        self.show(req, "Maker resubmits:")
+        assert req.current_level == 1
+
+    def scenario_timeout_auto_approve(self):
+        self.header("12. Timeout auto-approve — DOA level overdue, within the 500,000 cap")
+        req = self.mk_v05(Decimal("200000.00"))
+        req = services.approve(req, user=self.users["bob"])
+        req = services.approve(req, user=self.users["carol"])
+        assert req.current_level == 3
+        self.age_level(req, 3, 3)
+        outcome = self.run_timeouts(req)
+        self.show(req, f"process_timeouts -> {outcome.result}:")
+        assert outcome.result == "AUTO_APPROVED"
+        assert req.status == RequestStatus.APPROVED
+
+    def scenario_over_cap_hold(self):
+        self.header("13. Over-cap hold — overdue DOA level above the cap is only flagged")
+        req = self.mk_v05(Decimal("600000.00"))
+        req = services.approve(req, user=self.users["bob"])
+        req = services.approve(req, user=self.users["carol"])
+        self.age_level(req, 3, 3)
+        outcome = self.run_timeouts(req)
+        self.show(req, f"process_timeouts -> {outcome.result}:")
+        assert outcome.result == "HELD"
+        assert req.status == RequestStatus.PENDING
+
+    def scenario_reject_acknowledgements(self):
+        self.header("14. Reject acknowledgements — approvers who acted acknowledge the reject")
+        req = self.mk_v05(Decimal("50000.00"))
+        req = services.approve(req, user=self.users["bob"])
+        req = services.reject(req, user=self.users["dave"], comment="No budget")
+        self.show(req, "reject:")
+        assert req.status == RequestStatus.REJECTED
+        for name in ("alice", "bob"):  # positive pre-check: both owe an acknowledgement
+            assert selectors.pending_acknowledgements_for(self.users[name]).filter(
+                pk=req.pk
+            ).exists()
+        services.acknowledge(req, self.users["alice"])
+        services.acknowledge(req, self.users["bob"])
+        # Scoped to this request: alice may still owe acknowledgements on other rejects
+        # (e.g. scenario 2's terminal reject, which also asks for one).
+        for name in ("alice", "bob"):
+            assert not selectors.pending_acknowledgements_for(self.users[name]).filter(
+                pk=req.pk
+            ).exists()
+        self.stdout.write("  alice and bob acknowledged; nothing pending on this request")
+
+    def scenario_amount_update(self):
+        self.header("15. Amount update — resubmit at 150,000 reopens the Senior level")
+        req = self.mk_v05(Decimal("50000.00"))
+        assert self.statuses(req)[2] == "SKIPPED"
+        req = services.send_back(req, user=self.users["bob"], target_level=0)
+        req = services.resubmit(req, user=self.users["alice"], amount=Decimal("150000.00"))
+        self.show(req, "resubmit with higher amount:")
+        assert self.statuses(req)[2] == "PENDING"
+        assert req.current_level == 1

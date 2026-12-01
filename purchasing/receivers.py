@@ -17,10 +17,15 @@ from django.dispatch import receiver
 
 from trugreen_approvals import selectors, services
 from trugreen_approvals.signals import (
+    acknowledgement_requested,
     level_approved,
+    level_auto_approved,
+    level_overdue,
+    level_skipped,
     level_reached,
     request_approved,
     request_bounced,
+    request_acknowledged,
     request_cancelled,
     request_rejected,
     request_reset,
@@ -118,6 +123,38 @@ def on_reset(sender, request, reason, new_matrix_version, cycle, **kwargs):
 @receiver(request_cancelled)
 def on_cancelled(sender, request, by_user, **kwargs):
     _notify(f"Request #{request.pk} CANCELLED by {by_user}.")
+
+
+# --------------------------------------------------------------------------- #
+# 0.5 signals (only sent when the matching optional feature is enabled).
+# --------------------------------------------------------------------------- #
+@receiver(level_skipped)
+def on_level_skipped(sender, request, level_no, min_amount, **kwargs):
+    _notify(f"Request #{request.pk}: level {level_no} skipped (amount below {min_amount}).")
+
+
+@receiver(level_auto_approved)
+def on_level_auto_approved(sender, request, level_no, by_user, overdue_days, **kwargs):
+    _notify(
+        f"Request #{request.pk}: level {level_no} auto-approved by {by_user} "
+        f"after {overdue_days} overdue day(s)."
+    )
+
+
+@receiver(level_overdue)
+def on_level_overdue(sender, request, level_no, overdue_days, **kwargs):
+    # Sent on every scheduler run while overdue; a real host would deduplicate.
+    _notify(f"Request #{request.pk}: level {level_no} is {overdue_days} day(s) overdue.")
+
+
+@receiver(acknowledgement_requested)
+def on_acknowledgement_requested(sender, request, user_ids, **kwargs):
+    _notify(f"Request #{request.pk} rejected; acknowledgement due from {_who(user_ids)}.")
+
+
+@receiver(request_acknowledged)
+def on_request_acknowledged(sender, request, by_user, remaining, **kwargs):
+    _notify(f"Request #{request.pk} acknowledged by {by_user}; {remaining} still owing.")
 
 
 # --------------------------------------------------------------------------- #

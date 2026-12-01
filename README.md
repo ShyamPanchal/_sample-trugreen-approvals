@@ -1,8 +1,8 @@
 # sample-trugreen-approvals
 
 A runnable Django host project that showcases **every feature** of the
-[`trugreen-approvals`](https://dev.azure.com/Truboard-Tech/TruGreen%20Product/_artifacts/feed/truboard-python/PyPI/trugreen-approvals/overview/0.1.0)
-package (v0.1.0) — multi-level approval workflows attached to ordinary Django models
+[`trugreen-approvals`](https://dev.azure.com/Truboard-Tech/TruGreen%20Product/_artifacts/feed/truboard-python/PyPI/trugreen-approvals/overview/0.5.0)
+package (v0.5.0) — multi-level approval workflows attached to ordinary Django models
 with a single `register()` call.
 
 This project runs in **site-scoped mode**: a request's scope is the pair
@@ -23,6 +23,13 @@ also demonstrates the swappable site target).
 | Application-triggered `reset` (dependency-driven) | [purchasing/receivers.py](purchasing/receivers.py) (Vendor blacklist) |
 | All selectors | `scenario_selectors` in [demo_workflow.py](purchasing/management/commands/demo_workflow.py) |
 | All signals → notifications | [purchasing/receivers.py](purchasing/receivers.py) |
+| 0.5, optional: conditional levels (`min_amount`) — flag `ENABLE_CONDITIONAL_LEVELS` | NORTH / module 43 "Senior" level; demo scenarios 10, 15 |
+| 0.5, optional: send-back to a chosen level or the Maker — `ENABLE_SEND_BACK_TARGET` | demo scenario 11 |
+| 0.5, optional: action metadata — `ENABLE_ACTION_METADATA` | demo scenario 11 |
+| 0.5, optional: level timeouts, auto-approve with cap — `ENABLE_LEVEL_TIMEOUTS` | demo scenarios 12, 13 |
+| 0.5, optional: reject acknowledgements — `ENABLE_REJECT_ACK` | demo scenario 14 |
+| 0.5, optional: amount update on resubmit — `ENABLE_AMOUNT_UPDATE` | demo scenario 15 |
+| 0.5, optional: resubmit by peer, distinct approvers — `ENABLE_RESUBMIT_BY_PEER`, `ENABLE_DISTINCT_APPROVERS` | flags enabled in [config/settings.py](config/settings.py); peer resubmit is not demonstrated (needs a host `RESUBMIT_PERMISSION`) |
 | DRF REST API | [config/urls.py](config/urls.py) → `/approvals/...` |
 | Django admin authoring | `/admin/` → "TRUGREEN APPROVALS" section |
 
@@ -34,6 +41,10 @@ also demonstrates the swappable site target).
 | SOUTH | 42 | PurchaseOrder | Store → Finance | BOUNCE | enabled, REQUESTOR |
 | NORTH | 7  | ExpenseClaim | Manager | TERMINAL | (NORTH policy) |
 | SOUTH | 7  | ExpenseClaim | _none_ → auto-approve | — | (SOUTH policy) |
+| NORTH | 43 | PurchaseOrder (v0.5 demo) | Checker → Senior (≥ 100,000) → DOA (2-day timeout, auto-approve up to 500,000) | TERMINAL | (NORTH policy) |
+
+Upgrading a host from 0.4.0 to 0.5.0 is `pip install` + `python manage.py migrate`; every 0.5
+feature above is optional and off until its flag is set in `TRUGREEN_APPROVALS`.
 
 Seeded users (password `password123`): `alice` (requestor), `bob` (store),
 `carol` (regional), `dave` (finance), `erin` (expense manager).
